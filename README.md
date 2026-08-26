@@ -2,8 +2,6 @@
 
 <div align="center">
 
-![DentoApp Banner](assets/icon.png)
-
 ### **Complete Offline-First Android Management System for Dental Clinics**
 *Designed for Dentists, Associate Doctors, Dental Laboratories, and Dental Supply Warehouses*
 
