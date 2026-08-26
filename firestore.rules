@@ -1,0 +1,203 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() { return request.auth != null; }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+
+    // Role Lookups via database reference (Zero-Trust fallback)
+    function getProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'esmaeelmahfoud@gmail.com' ||
+        getProfile().role == 'super_admin'
+      );
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (isSuperAdmin() || getProfile().role == 'admin');
+    }
+
+    function isApproved() {
+      return isSignedIn() && (isSuperAdmin() || getProfile().get('isApproved', false) == true);
+    }
+
+    function hasRole(role) {
+      return isSignedIn() && getProfile().role == role;
+    }
+
+    // --- Entity Specific Schema Validations ---
+
+    function isValidUser(data) {
+      return data.uid is string && 
+             data.fullName is string && data.fullName.size() <= 256 &&
+             data.email is string &&
+             data.role in ['doctor', 'warehouse', 'admin', 'super_admin'] &&
+             data.isApproved is bool &&
+             (data.get('language', 'ar') in ['ar', 'en', 'tr']);
+    }
+
+    function isValidMaterial(data) {
+      return data.name is string && data.name.size() <= 256 &&
+             data.price is number && data.price >= 0 &&
+             data.warehouseId is string &&
+             (data.category == null || data.category is string);
+    }
+
+    function isValidOrder(data) {
+      return data.doctorId is string && data.doctorId.size() <= 128 &&
+             data.warehouseId is string && data.warehouseId.size() <= 128 &&
+             data.items is list && data.items.size() <= 100 &&
+             data.status in ['pending', 'confirmed', 'on_the_way', 'delivered', 'rejected'];
+    }
+
+    function isValidAppointment(data) {
+      return data.patientName is string && data.patientName.size() <= 256 &&
+             data.date is string && data.date.size() <= 32 &&
+             data.time is string && data.time.size() <= 32 &&
+             data.status in ['upcoming', 'completed', 'cancelled', 'archived'] &&
+             data.studentUid is string && data.studentUid.size() <= 128;
+    }
+
+    function isValidRating(data) {
+      return data.doctorId is string && data.doctorId.size() <= 128 &&
+             data.doctorName is string && data.doctorName.size() <= 256 &&
+             data.warehouseId is string && data.warehouseId.size() <= 128 &&
+             data.rating is number && data.rating >= 1 && data.rating <= 5;
+    }
+
+    function isValidNotification(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() <= 256 &&
+             data.body is string && data.body.size() <= 1024 &&
+             data.type is string && data.type.size() <= 128 &&
+             data.orderId is string && data.orderId.size() <= 128 &&
+             data.isRead is bool &&
+             (!('whName' in data) || data.whName is string) &&
+             (!('docName' in data) || data.docName is string) &&
+             (!('reason' in data) || data.reason is string);
+    }
+
+    function isValidOffer(data) {
+      return data.warehouseId is string &&
+             data.title is string && data.title.size() <= 256 &&
+             data.price is number && data.price >= 0 &&
+             data.currency in ['USD', 'TRY', 'SYP'] &&
+             data.materials is list &&
+             data.ordersCount is number &&
+             data.status in ['active', 'depleted'] &&
+             data.createdAt is number &&
+             data.updatedAt is number;
+    }
+
+    // --- Match Rules Block ---
+
+    // 1. Users Profiles
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isOwner(userId) && isValidUser(incoming()) && (
+        (incoming().role in ['doctor', 'warehouse'] && incoming().isApproved == false) ||
+        (request.auth.token.email == 'esmaeelmahfoud@gmail.com' && incoming().role == 'super_admin' && incoming().isApproved == true)
+      );
+      allow update: if isSignedIn() && (
+        (isAdmin() && isValidUser(incoming())) ||
+        (isOwner(userId) && isValidUser(incoming()) && 
+         incoming().role == existing().role && 
+         incoming().isApproved == existing().isApproved)
+      );
+      allow delete: if isAdmin() && userId != request.auth.uid;
+    }
+
+    // 2. Materials Catalog
+    match /materials/{materialId} {
+      allow read: if isApproved();
+      allow create: if isApproved() && (hasRole('warehouse') || isAdmin()) && incoming().warehouseId == request.auth.uid && isValidMaterial(incoming());
+      allow update: if isApproved() && (hasRole('warehouse') || isAdmin()) && existing().warehouseId == request.auth.uid && isValidMaterial(incoming());
+      allow delete: if isApproved() && (hasRole('warehouse') || isAdmin()) && existing().warehouseId == request.auth.uid;
+    }
+
+    // 3. Orders Submissions
+    match /orders/{orderId} {
+      allow read: if isSignedIn() && (resource.data.doctorId == request.auth.uid || resource.data.warehouseId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && incoming().doctorId == request.auth.uid && isValidOrder(incoming());
+      allow update: if isSignedIn() && (
+        // Doctor can update items, total, totals, status (to delivered), updatedAt
+        (resource.data.doctorId == request.auth.uid && 
+         incoming().doctorId == existing().doctorId && 
+         incoming().warehouseId == existing().warehouseId && 
+         incoming().status in ['pending', 'confirmed', 'on_the_way', 'delivered', 'rejected'] &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['items', 'total', 'totals', 'status', 'updatedAt'])) ||
+        
+        // Warehouse can update status, rejectReason/rejectionReason, updatedAt
+        (resource.data.warehouseId == request.auth.uid && 
+         incoming().doctorId == existing().doctorId && 
+         incoming().warehouseId == existing().warehouseId && 
+         incoming().status in ['pending', 'confirmed', 'on_the_way', 'delivered', 'rejected'] &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rejectReason', 'rejectionReason', 'updatedAt'])) ||
+         
+        isAdmin()
+      );
+      allow delete: if isAdmin();
+    }
+
+    // 4. Appointments Scheduling
+    match /appointments/{appointmentId} {
+      allow read: if isApproved() && (resource.data.studentUid == request.auth.uid || isAdmin());
+      allow list: if isApproved() && (resource.data.studentUid == request.auth.uid || isAdmin());
+      allow create: if isApproved() && hasRole('doctor') && incoming().studentUid == request.auth.uid && isValidAppointment(incoming());
+      allow update: if isApproved() && (existing().studentUid == request.auth.uid || isAdmin()) && isValidAppointment(incoming());
+      allow delete: if isAdmin();
+    }
+
+    // 5. Ratings & Reviews
+    match /ratings/{ratingId} {
+      allow read: if isSignedIn();
+      allow create: if isApproved() && incoming().doctorId == request.auth.uid && isValidRating(incoming());
+      allow update: if isApproved() && existing().doctorId == request.auth.uid && incoming().doctorId == existing().doctorId && isValidRating(incoming());
+      allow delete: if isAdmin();
+    }
+
+    // 6. Push & In-app Notifications
+    match /notifications/{notificationId} {
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidNotification(incoming());
+      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && 
+                     incoming().userId == existing().userId && 
+                     incoming().diff(existing()).affectedKeys().hasOnly(['isRead']) && 
+                     isValidNotification(incoming());
+      allow delete: if isAdmin();
+    }
+
+    // 7. Firebase Error Logs
+    match /firebase_errors/{errorId} {
+      allow create: if isSignedIn();
+      allow read, list, delete: if isSuperAdmin();
+    }
+
+    // 8. Warehouse Special Offers
+    match /offers/{offerId} {
+      allow read, list: if isSignedIn();
+      allow create: if isSignedIn() && (hasRole('warehouse') || isAdmin() || isSuperAdmin()) && incoming().warehouseId == request.auth.uid && isValidOffer(incoming());
+      allow update: if isSignedIn() && (
+        // Warehouse can update their own offer
+        ((hasRole('warehouse') || isAdmin() || isSuperAdmin()) && existing().warehouseId == request.auth.uid && isValidOffer(incoming())) ||
+        // Doctor can only increment/decrement ordersCount and transition status
+        (hasRole('doctor') && incoming().diff(existing()).affectedKeys().hasOnly(['ordersCount', 'status']))
+      );
+      allow delete: if isSignedIn() && (hasRole('warehouse') || isAdmin() || isSuperAdmin()) && existing().warehouseId == request.auth.uid;
+    }
+  }
+}

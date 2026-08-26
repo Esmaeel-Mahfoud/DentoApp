@@ -1,0 +1,8 @@
+{
+  "name": "DentoApp",
+  "description": "تطبيق متكامل لعيادات وطلاب طب الأسنان لإدارة المواعيد، طلب المواد، وتنسيق الحالات المرضية.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,167 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User account details and role",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "fullName": { "type": "string" },
+        "phone": { "type": "string" },
+        "role": { "type": "string", "enum": ["doctor", "warehouse", "admin", "super_admin"] },
+        "isApproved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "location": {
+          "type": "object",
+          "properties": {
+            "latitude": { "type": "number" },
+            "longitude": { "type": "number" },
+            "address": { "type": "string" }
+          }
+        },
+        "approvedBy": { "type": "string" },
+        "certificateUrl": { "type": "string" },
+        "pushTokens": { "type": "array" },
+        "ratingCount": { "type": "number" },
+        "ratingSum": { "type": "number" },
+        "avgRating": { "type": "number" }
+      },
+      "required": ["uid", "email", "fullName", "phone", "role", "isApproved"]
+    },
+    "Material": {
+      "title": "Material",
+      "description": "Warehouse material card",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "warehouseId": { "type": "string" },
+        "warehouseName": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "price": { "type": "number" },
+        "description": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "stock": { "type": "number" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["warehouseId", "name", "price"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Material order from doctor to warehouse",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "doctorId": { "type": "string" },
+        "doctorName": { "type": "string" },
+        "warehouseId": { "type": "string" },
+        "warehouseName": { "type": "string" },
+        "items": { "type": "array" },
+        "total": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "received", "sent", "rejected"] },
+        "rejectionReason": { "type": "string" },
+        "doctorPhone": { "type": "string" },
+        "doctorAddress": { "type": "string" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["doctorId", "warehouseId", "items", "status"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Patient records and scheduling details",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "patientName": { "type": "string" },
+        "date": { "type": "string" },
+        "time": { "type": "string" },
+        "status": { "type": "string", "enum": ["upcoming", "completed", "cancelled", "archived"] },
+        "studentUid": { "type": "string" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["patientName", "date", "time", "status", "studentUid"]
+    },
+    "Rating": {
+      "title": "Rating",
+      "description": "Store rating given by a doctor/dentist to a warehouse",
+      "type": "object",
+      "properties": {
+        "doctorId": { "type": "string" },
+        "doctorName": { "type": "string" },
+        "warehouseId": { "type": "string" },
+        "rating": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["doctorId", "warehouseId", "rating"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Alert notification related to order status updates",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "type": { "type": "string" },
+        "orderId": { "type": "string" },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["userId", "title", "body", "type", "orderId", "isRead"]
+    },
+    "Offer": {
+      "title": "Offer",
+      "description": "Special offer or bundle created by a warehouse",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "warehouseId": { "type": "string" },
+        "warehouseName": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "price": { "type": "number" },
+        "currency": { "type": "string", "enum": ["USD", "TRY", "SYP"] },
+        "expirationDate": { "type": "string" },
+        "maxOrders": { "type": "number" },
+        "materials": { "type": "array" },
+        "ordersCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "depleted"] },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["warehouseId", "title", "price", "currency", "materials", "ordersCount", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "materials/{materialId}": {
+      "schema": "Material",
+      "description": "Store materials"
+    },
+    "orders/{orderId}": {
+      "schema": "Order",
+      "description": "Material orders"
+    },
+    "appointments/{appointmentId}": {
+      "schema": "Appointment",
+      "description": "Patient scheduling records"
+    },
+    "ratings/{ratingId}": {
+      "schema": "Rating",
+      "description": "Warehouse peer ratings and reviews"
+    },
+    "notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "In-app order push alerts list"
+    },
+    "offers/{offerId}": {
+      "schema": "Offer",
+      "description": "Warehouse special offers bundles"
+    }
+  }
+}

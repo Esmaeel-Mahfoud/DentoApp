@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "367878566481",
+    "project_id": "gen-lang-client-0261171045",
+    "storage_bucket": "gen-lang-client-0261171045.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:367878566481:android:e4cc95984265c96ca53e70",
+        "android_client_info": {
+          "package_name": "com.company.dentoapp"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "367878566481-cblqph0ml61ce7do9udk3an4mo1vvesl.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDBm4Kt5rzFVRZBhY1-mngM_WwfBOgZYT0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "367878566481-cblqph0ml61ce7do9udk3an4mo1vvesl.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
